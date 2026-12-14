@@ -1,0 +1,65 @@
+<UserControl x:Class="QuickTranslate.App.Controls.WordCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Orientation="Vertical">
+        <!-- 顶部：音标/常见释义 + 朗读胶囊按钮 -->
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox x:Name="PhoneticBox"
+                     Grid.Column="0"
+                     IsReadOnly="True"
+                     IsReadOnlyCaretVisible="False"
+                     BorderThickness="0"
+                     Background="Transparent"
+                     Padding="0"
+                     VerticalAlignment="Center"
+                     FontFamily="{StaticResource AppFontFamily}"
+                     FontSize="13"
+                     FontWeight="Medium"
+                     Foreground="{DynamicResource SecondaryTextBrush}"
+                     Visibility="Collapsed" />
+
+            <TextBlock x:Name="FallbackHeaderLabel"
+                       Grid.Column="0"
+                       Text="常见释义"
+                       VerticalAlignment="Center"
+                       FontFamily="{StaticResource AppFontFamily}"
+                       FontSize="12"
+                       FontWeight="Medium"
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+
+            <Button x:Name="SpeakButton"
+                    Grid.Column="1"
+                    Margin="8,0,0,0"
+                    Padding="8,3"
+                    Style="{StaticResource CapsuleButtonStyle}"
+                    ToolTip="朗读译文"
+                    Click="OnSpeakButtonClick">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE767;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="10.5"
+                               VerticalAlignment="Center"
+                               Margin="0,0,4,0" />
+                    <TextBlock Text="朗读"
+                               FontFamily="{StaticResource AppFontFamily}"
+                               FontSize="11.5"
+                               FontWeight="Medium"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Rectangle x:Name="SensesDivider"
+                   Height="0.5"
+                   Fill="{DynamicResource HairlineBrush}"
+                   Margin="0,0,0,8"
+                   Visibility="Collapsed" />
+
+        <StackPanel x:Name="SensesPanel" Orientation="Vertical" />
+    </StackPanel>
+</UserControl>
