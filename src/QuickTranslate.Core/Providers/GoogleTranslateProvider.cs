@@ -19,15 +19,18 @@ public sealed class GoogleTranslateProvider : ITranslationProvider
 
     private readonly Func<HttpClient> _httpClientFactory;
     private readonly Func<bool> _showDictionaryProvider;
+    private readonly ILocalDictionaryEnricher? _enricher;
 
     public string Name => "google";
 
     public GoogleTranslateProvider(
         Func<HttpClient>? httpClientFactory = null,
-        Func<bool>? showDictionaryProvider = null)
+        Func<bool>? showDictionaryProvider = null,
+        ILocalDictionaryEnricher? enricher = null)
     {
         _httpClientFactory = httpClientFactory ?? (() => SharedDefaultHttpClient.Instance);
         _showDictionaryProvider = showDictionaryProvider ?? (() => true);
+        _enricher = enricher;
     }
 
     public async Task<ProviderOutput> TranslateAsync(
@@ -53,6 +56,11 @@ public sealed class GoogleTranslateProvider : ITranslationProvider
             {
                 var (translated, dictionary) = await PerformAsync(
                     _httpClientFactory(), url, includeDictionary, cancellationToken).ConfigureAwait(false);
+                if (includeDictionary && _enricher is not null)
+                {
+                    dictionary = _enricher.Enrich(text, dictionary);
+                }
+
                 return new ProviderOutput(translated, Name, dictionary);
             }
             catch (TranslationException ex) when (ex.Kind == TranslationErrorKind.Network)

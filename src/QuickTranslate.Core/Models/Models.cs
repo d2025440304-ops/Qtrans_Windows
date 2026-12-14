@@ -124,6 +124,15 @@ public static class LdfyEngineExtensions
 
     public static string? ToDeeplType(this LdfyEngine engine) =>
         engine == LdfyEngine.DeepL ? "quality_optimized" : null;
+
+    public static string GetDisplayName(this LdfyEngine engine) => engine switch
+    {
+        LdfyEngine.DeepL => "DeepL",
+        LdfyEngine.Google => "Google",
+        LdfyEngine.Baidu => "百度",
+        LdfyEngine.Youdao => "有道",
+        _ => engine.ToString(),
+    };
 }
 
 /// <summary>
@@ -132,4 +141,8 @@ public static class LdfyEngineExtensions
 public sealed record TranslationPreset(
     Guid Id,
     string? SourceCode,
-    string TargetCode);
+    string TargetCode)
+{
+    public string DisplayName =>
+        $"{(SourceCode is not null ? SupportedLanguages.GetDisplayName(SourceCode) : "自动检测")} → {SupportedLanguages.GetDisplayName(TargetCode)}";
+}

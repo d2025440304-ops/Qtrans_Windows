@@ -1,0 +1,478 @@
+{
+  "schemaVersion": 1,
+  "description": "QuickTranslate 翻译质量测试用例集（TRANSLATION.md §13）。用于评估 Provider 的 Accuracy / Naturalness / Technical Accuracy。",
+  "evaluationNote": "本语料是质量信号而非硬性断言：expectedKeywords 为应出现的核心语义词，mustPreserve 为翻译中必须原样保留的 token（代码/API/专有名词/URL 等）。不同 Provider 输出表达有差异，测试工具按『必须保留项全部命中 + 核心语义词命中率』打分，不要求逐字相等。",
+  "categories": [
+    {
+      "id": "plain",
+      "name": "普通英语",
+      "note": "日常表达，要求自然、不遗漏、不添加"
+    },
+    {
+      "id": "slang",
+      "name": "俚语",
+      "note": "不能逐词直译，要传达真实含义"
+    },
+    {
+      "id": "long-sentence",
+      "name": "长句",
+      "note": "多从句长句，语义完整、中文通顺"
+    },
+    {
+      "id": "technical",
+      "name": "技术英语",
+      "note": "计算机/OS/网络/数据库术语准确"
+    },
+    {
+      "id": "cpp",
+      "name": "C++",
+      "note": "代码不翻译，技术术语准确"
+    },
+    {
+      "id": "linux",
+      "name": "Linux",
+      "note": "命令名/工具名保留"
+    },
+    {
+      "id": "network",
+      "name": "网络",
+      "note": "网络术语准确"
+    },
+    {
+      "id": "database",
+      "name": "数据库",
+      "note": "数据库术语准确"
+    },
+    {
+      "id": "markdown",
+      "name": "Markdown",
+      "note": "保留格式标记，只翻译文字"
+    },
+    {
+      "id": "code-mixed",
+      "name": "Code Mixed Text",
+      "note": "中英混排，代码/标识符保留"
+    },
+    {
+      "id": "proper-noun",
+      "name": "专有名词",
+      "note": "产品名/组织名/事件名保留"
+    },
+    {
+      "id": "word",
+      "name": "单词（词典模式）",
+      "note": "期望返回音标/词性/释义/例句，而非句子翻译"
+    }
+  ],
+  "cases": [
+    {
+      "id": "plain-001",
+      "category": "plain",
+      "mode": "sentence",
+      "sourceText": "How does virtual memory work?",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "虚拟内存",
+        "工作"
+      ],
+      "notes": "文档示例：虚拟内存是如何工作的？要求疑问句自然"
+    },
+    {
+      "id": "plain-002",
+      "category": "plain",
+      "mode": "sentence",
+      "sourceText": "I need to buy some groceries before the store closes.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "买",
+        "杂货",
+        "关门"
+      ],
+      "notes": "日常表达，禁止逐词直译（如 groceries 不能译成杂货店）"
+    },
+    {
+      "id": "plain-003",
+      "category": "plain",
+      "mode": "sentence",
+      "sourceText": "请确保在提交代码前运行所有测试。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "run",
+        "all",
+        "tests",
+        "commit"
+      ],
+      "notes": "zh→en 默认方向用例，要求英文自然"
+    },
+    {
+      "id": "slang-001",
+      "category": "slang",
+      "mode": "sentence",
+      "sourceText": "That presentation was a piece of cake.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "小菜一碟",
+        "容易"
+      ],
+      "forbiddenKeywords": [
+        "一块蛋糕"
+      ],
+      "notes": "俚语禁止直译"
+    },
+    {
+      "id": "long-sentence-001",
+      "category": "long-sentence",
+      "mode": "paragraph",
+      "sourceText": "Although the system was designed to handle a large number of concurrent requests, the database became the bottleneck when the number of users exceeded the capacity of the connection pool, which caused response times to increase significantly.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "并发",
+        "瓶颈",
+        "连接池",
+        "响应时间"
+      ],
+      "notes": "多从句长句：要求逻辑关系清晰、中文通顺，不遗漏不添加"
+    },
+    {
+      "id": "long-sentence-002",
+      "category": "long-sentence",
+      "mode": "paragraph",
+      "sourceText": "虽然该框架最初是为小型项目设计的，但它的模块化架构使得它能够在大型企业中大规模部署，前提是团队遵循文档中定义的最佳实践。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "modular",
+        "deploy",
+        "best practices"
+      ],
+      "notes": "zh→en 长句"
+    },
+    {
+      "id": "technical-001",
+      "category": "technical",
+      "mode": "phrase",
+      "sourceText": "memory management",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "内存管理"
+      ],
+      "forbiddenKeywords": [
+        "记忆管理"
+      ],
+      "notes": "文档示例：技术术语必须准确，禁止字面误译"
+    },
+    {
+      "id": "technical-002",
+      "category": "technical",
+      "mode": "sentence",
+      "sourceText": "The kernel schedules processes on the CPU using a scheduler.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "内核",
+        "调度",
+        "进程",
+        "CPU"
+      ],
+      "notes": "OS 术语：kernel/scheduler/process"
+    },
+    {
+      "id": "technical-003",
+      "category": "technical",
+      "mode": "sentence",
+      "sourceText": "死锁发生在两个线程互相等待对方持有的锁时。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "deadlock",
+        "threads",
+        "locks"
+      ],
+      "notes": "zh→en 技术文本"
+    },
+    {
+      "id": "cpp-001",
+      "category": "cpp",
+      "mode": "code",
+      "sourceText": "std::vector<int> v;",
+      "sourceLanguage": "cpp",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "std::vector<int>",
+        "v;"
+      ],
+      "expectedKeywords": [],
+      "notes": "纯代码：必须原样保留，禁止翻译"
+    },
+    {
+      "id": "cpp-002",
+      "category": "cpp",
+      "mode": "code-mixed",
+      "sourceText": "Use std::vector to manage dynamic arrays.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "std::vector"
+      ],
+      "expectedKeywords": [
+        "动态数组",
+        "管理"
+      ],
+      "notes": "文档示例：使用 std::vector 管理动态数组。代码 token 保留"
+    },
+    {
+      "id": "linux-001",
+      "category": "linux",
+      "mode": "sentence",
+      "sourceText": "The chmod command changes file permissions on Linux.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "chmod",
+        "Linux"
+      ],
+      "expectedKeywords": [
+        "权限",
+        "文件"
+      ],
+      "notes": "命令名 chmod 必须保留"
+    },
+    {
+      "id": "linux-002",
+      "category": "linux",
+      "mode": "code-mixed",
+      "sourceText": "管道符可以将上一个命令的输出传递给下一个命令。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "pipe",
+        "output",
+        "command"
+      ],
+      "notes": "zh→en，术语 pipe"
+    },
+    {
+      "id": "network-001",
+      "category": "network",
+      "mode": "sentence",
+      "sourceText": "TCP ensures reliable, ordered delivery of packets.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "TCP"
+      ],
+      "expectedKeywords": [
+        "可靠",
+        "有序",
+        "数据包"
+      ],
+      "notes": "TCP 保留，术语准确"
+    },
+    {
+      "id": "network-002",
+      "category": "network",
+      "mode": "sentence",
+      "sourceText": "防火墙默认拒绝所有入站连接，除非在策略中显式允许。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "firewall",
+        "inbound",
+        "connections",
+        "explicitly",
+        "allowed"
+      ],
+      "notes": "zh→en 网络文本"
+    },
+    {
+      "id": "database-001",
+      "category": "database",
+      "mode": "sentence",
+      "sourceText": "An index speeds up SELECT queries but slows down INSERT operations.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "SELECT",
+        "INSERT"
+      ],
+      "expectedKeywords": [
+        "索引",
+        "查询",
+        "插入"
+      ],
+      "notes": "SQL 关键字保留"
+    },
+    {
+      "id": "database-002",
+      "category": "database",
+      "mode": "sentence",
+      "sourceText": "事务必须具备原子性、一致性、隔离性和持久性。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "atomicity",
+        "consistency",
+        "isolation",
+        "durability"
+      ],
+      "notes": "zh→en ACID 术语"
+    },
+    {
+      "id": "markdown-001",
+      "category": "markdown",
+      "mode": "code-mixed",
+      "sourceText": "## Overview\nThis section describes the architecture of the system.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "##"
+      ],
+      "expectedKeywords": [
+        "架构"
+      ],
+      "notes": "Markdown 标题格式必须保留"
+    },
+    {
+      "id": "markdown-002",
+      "category": "markdown",
+      "mode": "code-mixed",
+      "sourceText": "请保留 Markdown 格式，只翻译文字部分。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [
+        "Markdown"
+      ],
+      "expectedKeywords": [
+        "format",
+        "translate"
+      ],
+      "notes": "zh→en，专有名词 Markdown 保留"
+    },
+    {
+      "id": "code-mixed-001",
+      "category": "code-mixed",
+      "mode": "code-mixed",
+      "sourceText": "The function calculateTotal computes the sum of all items.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "calculateTotal"
+      ],
+      "expectedKeywords": [
+        "函数",
+        "计算",
+        "总和"
+      ],
+      "notes": "标识符必须保留"
+    },
+    {
+      "id": "code-mixed-002",
+      "category": "code-mixed",
+      "mode": "code-mixed",
+      "sourceText": "调用 git commit -m \"message\" 可以提交更改。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [
+        "git commit -m"
+      ],
+      "expectedKeywords": [
+        "commit",
+        "changes"
+      ],
+      "notes": "命令行 token 保留"
+    },
+    {
+      "id": "proper-noun-001",
+      "category": "proper-noun",
+      "mode": "sentence",
+      "sourceText": "Apple introduced the SwiftUI framework at WWDC 2019.",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [
+        "Apple",
+        "SwiftUI",
+        "WWDC 2019"
+      ],
+      "expectedKeywords": [
+        "框架"
+      ],
+      "notes": "产品名/事件名必须保留"
+    },
+    {
+      "id": "proper-noun-002",
+      "category": "proper-noun",
+      "mode": "sentence",
+      "sourceText": "该 API 由 Google 提供，文档托管在 GitHub 上。",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [
+        "API",
+        "Google",
+        "GitHub"
+      ],
+      "expectedKeywords": [
+        "documentation",
+        "hosted"
+      ],
+      "notes": "zh→en，专有名词保留"
+    },
+    {
+      "id": "word-001",
+      "category": "word",
+      "mode": "word",
+      "sourceText": "concurrency",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "并发"
+      ],
+      "notes": "词典模式：期望返回音标、词性、核心释义、例句，而非句子翻译"
+    },
+    {
+      "id": "word-002",
+      "category": "word",
+      "mode": "word",
+      "sourceText": "scheduler",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "调度器",
+        "调度程序"
+      ],
+      "notes": "技术词汇词典模式"
+    },
+    {
+      "id": "word-003",
+      "category": "word",
+      "mode": "word",
+      "sourceText": "缓存",
+      "sourceLanguage": "zh",
+      "targetLanguage": "en",
+      "mustPreserve": [],
+      "expectedKeywords": [
+        "cache"
+      ],
+      "notes": "zh→en 单词模式"
+    }
+  ]
+}

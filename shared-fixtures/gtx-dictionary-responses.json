@@ -11,16 +11,61 @@
           [null, null, "Yùnxíng", "rʌn"]
         ],
         [
-          ["verb", ["运行", "跑", "经营", "流", "竞选", "操作"]],
-          ["noun", ["跑", "运行", "赛跑", "趋势"]]
+          ["verb", ["运行", "跑", "经营", "流", "竞选", "操作"], [["运行", ["run", "move"], null, 0.6]], "run", 10],
+          ["noun", ["跑", "运行", "赛跑", "趋势"], [["跑", ["run"], null, 0.1]], "run", 5]
         ],
         "en"
       ],
       "expectedTranslated": "运行",
       "expectedDetectedLanguage": "en",
       "expectedPhonetic": "rʌn",
+      "expectedSenseCount": 2,
       "expectedFirstPos": "动词",
       "expectedFirstMeaningCount": 6
+    },
+    {
+      "id": "word-hello",
+      "includeDictionary": true,
+      "payload": [
+        [
+          ["你好", "hello", null, null, 10],
+          [null, null, "Nǐ hǎo", "həˈlō"]
+        ],
+        [
+          ["interjection", ["你好!", "喂!"], [["你好!", ["Hello!", "Hi!"], null, 0.13]], "Hello!", 9]
+        ],
+        "en"
+      ],
+      "expectedTranslated": "你好",
+      "expectedDetectedLanguage": "en",
+      "expectedPhonetic": "həˈlō",
+      "expectedSenseCount": 1,
+      "expectedFirstPos": "感叹词",
+      "expectedFirstMeaningCount": 2
+    },
+    {
+      "id": "word-concurrency",
+      "includeDictionary": true,
+      "payload": [
+        [
+          ["并发性", "concurrency", null, null, 3, null, null, [[]], [[["6ffafab0", "en_zh.md"]]]],
+          [null, null, "Bìngfā xìng", "kənˈkərənsē"]
+        ],
+        null,
+        "en",
+        null,
+        null,
+        null,
+        0.96,
+        [],
+        [["en"], null, [0.96], ["en"]]
+      ],
+      "expectedTranslated": "并发性",
+      "expectedDetectedLanguage": "en",
+      "expectedPhonetic": "kənˈkərənsē",
+      "expectedSenseCount": 0,
+      "expectedFirstPos": null,
+      "expectedFirstMeaningCount": 0
     },
     {
       "id": "sentence-cpp",
@@ -36,6 +81,24 @@
       "expectedTranslated": "使用 std::vector",
       "expectedDetectedLanguage": "en",
       "expectedPhonetic": null,
+      "expectedSenseCount": 0,
+      "expectedFirstPos": null,
+      "expectedFirstMeaningCount": 0
+    },
+    {
+      "id": "phrase-memory-management",
+      "includeDictionary": true,
+      "payload": [
+        [
+          ["内存管理", "memory management"]
+        ],
+        null,
+        "en"
+      ],
+      "expectedTranslated": "内存管理",
+      "expectedDetectedLanguage": "en",
+      "expectedPhonetic": null,
+      "expectedSenseCount": 0,
       "expectedFirstPos": null,
       "expectedFirstMeaningCount": 0
     }

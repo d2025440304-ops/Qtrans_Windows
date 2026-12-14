@@ -12,24 +12,34 @@ public sealed class DictionaryService
 {
     private static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(3);
     private readonly Func<string, string?, string, CancellationToken, Task<DictionaryEntry?>> _lookupFunc;
+    private readonly ILocalDictionaryEnricher? _enricher;
 
-    public DictionaryService(Func<HttpClient>? httpClientFactory = null)
+    public DictionaryService(
+        Func<HttpClient>? httpClientFactory = null,
+        ILocalDictionaryEnricher? enricher = null)
     {
         var factory = httpClientFactory ?? (() => SharedDefaultHttpClient.Instance);
+        _enricher = enricher;
         _lookupFunc = (word, source, target, ct) => LiveLookupAsync(factory(), word, source, target, ct);
     }
 
-    public DictionaryService(Func<string, string?, string, CancellationToken, Task<DictionaryEntry?>> lookupFunc)
+    public DictionaryService(
+        Func<string, string?, string, CancellationToken, Task<DictionaryEntry?>> lookupFunc,
+        ILocalDictionaryEnricher? enricher = null)
     {
         _lookupFunc = lookupFunc;
+        _enricher = enricher;
     }
 
-    public Task<DictionaryEntry?> LookupAsync(
+    public async Task<DictionaryEntry?> LookupAsync(
         string word,
         string? sourceLanguage,
         string targetLanguage,
-        CancellationToken cancellationToken = default) =>
-        _lookupFunc(word, sourceLanguage, targetLanguage, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var entry = await _lookupFunc(word, sourceLanguage, targetLanguage, cancellationToken).ConfigureAwait(false);
+        return _enricher is not null ? _enricher.Enrich(word, entry) : entry;
+    }
 
     /// <summary>
     /// 单词判定：去空白后 1..32 字符、无空白换行、至少包含 1 个字母。

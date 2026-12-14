@@ -30,11 +30,12 @@ public sealed class TranslationService
         Func<LdfyEngine>? ldfyEngineProvider = null,
         Func<bool>? showDictionaryProvider = null,
         Func<HttpClient>? httpClientFactory = null,
-        ILanguageDetector? detector = null)
+        ILanguageDetector? detector = null,
+        ILocalDictionaryEnricher? dictionaryEnricher = null)
     {
         return new RaceProvider(
             [
-                new GoogleTranslateProvider(httpClientFactory, showDictionaryProvider),
+                new GoogleTranslateProvider(httpClientFactory, showDictionaryProvider, dictionaryEnricher),
                 new LdfyTranslateProvider(ldfyApiKeyProvider, ldfyEngineProvider, httpClientFactory),
                 new MyMemoryProvider(detector, httpClientFactory),
             ],

@@ -20,7 +20,7 @@ public sealed class SlangExpanderTests
         });
 
         Assert.NotNull(fixture);
-        Assert.NotEmpty(fixture.Cases);
+        Assert.True(fixture.Cases.Count >= 60);
 
         var expander = new SlangExpander();
         foreach (var item in fixture.Cases)
@@ -36,5 +36,13 @@ public sealed class SlangExpanderTests
         Assert.Equal("guest", expander.Expand("guest"));
         Assert.Equal("u2", expander.Expand("u2"));
         Assert.Equal("r2d2", expander.Expand("r2d2"));
+    }
+
+    [Fact]
+    public void Two_Word_Phrases_Do_Not_Merge_Across_Newlines_Or_Punctuation()
+    {
+        var expander = new SlangExpander();
+        Assert.Equal("thanks\nyou", expander.Expand("thx\nu"));
+        Assert.Equal("thanks, you", expander.Expand("thx, u"));
     }
 }
