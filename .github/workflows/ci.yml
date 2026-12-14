@@ -258,25 +258,25 @@ jobs:
           }
 
           $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
-          $notes = @"
-## QuickTranslate for Windows $tag
-
-Native Windows instant translator built with C# + WPF (.NET 8 Self-contained), aligned with macOS QuickTranslate.
-
-### Highlights
-- **Global Hotkey & Instant Panel**: ``Ctrl+Alt+M`` (configurable) with two-stage reveal, Win11 DWM Mica/Acrylic & rounded corners (clean solid fallback on Win10), and IME-safe shortcuts.
-- **Safe Selection Capture**: Dedicated MTA UIA (50ms timeout) + guarded ``Ctrl+C`` fallback with terminal/RDP denylist, large/delayed clipboard protection, and ``Win+V`` history suppression.
-- **Translation & Dictionary**: Staggered 3-provider race (Google / LDFY / MyMemory) with 60s circuit breaker, 11-language offline detector, English slang expander, word dictionary card, and OneCore + online TTS fallback.
-- **6-Tab Settings**: General, Translation, Appearance, Shortcuts, Privacy (Credential Manager API Key & denylist), and About.
-
-### Downloads
-- **Installer (Recommended)**: ``QuickTranslate-Setup-$appVersion-win-x64.exe`` / ``QuickTranslate-Setup-$appVersion-win-arm64.exe`` — installs to ``%LOCALAPPDATA%\Programs\QuickTranslate`` (no admin rights required).
-- **Portable**: ``QuickTranslate-portable-win-x64.zip`` / ``QuickTranslate-portable-win-arm64.zip`` — extract and run directly (includes ``.portable`` marker).
-- **Checksums**: ``SHA256SUMS.txt``
-
-> **Note on Unsigned Binaries**: This initial release is unsigned. If Windows SmartScreen prompts on first launch, click **More info** -> **Run anyway**, or verify file integrity using ``SHA256SUMS.txt``.
-"@
-          [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.UTF8Encoding]::new($false))
+          $notesLines = @(
+            "## QuickTranslate for Windows $tag",
+            "",
+            "Native Windows instant translator built with C# + WPF (.NET 8 Self-contained), aligned with macOS QuickTranslate.",
+            "",
+            "### Highlights",
+            "- **Global Hotkey & Instant Panel**: ``Ctrl+Alt+M`` (configurable) with two-stage reveal, Win11 DWM Mica/Acrylic & rounded corners (clean solid fallback on Win10), and IME-safe shortcuts.",
+            "- **Safe Selection Capture**: Dedicated MTA UIA (50ms timeout) + guarded ``Ctrl+C`` fallback with terminal/RDP denylist, large/delayed clipboard protection, and ``Win+V`` history suppression.",
+            "- **Translation & Dictionary**: Staggered 3-provider race (Google / LDFY / MyMemory) with 60s circuit breaker, 11-language offline detector, English slang expander, word dictionary card, and OneCore + online TTS fallback.",
+            "- **6-Tab Settings**: General, Translation, Appearance, Shortcuts, Privacy (Credential Manager API Key & denylist), and About.",
+            "",
+            "### Downloads",
+            "- **Installer (Recommended)**: ``QuickTranslate-Setup-$appVersion-win-x64.exe`` / ``QuickTranslate-Setup-$appVersion-win-arm64.exe`` — installs to ``%LOCALAPPDATA%\Programs\QuickTranslate`` (no admin rights required).",
+            "- **Portable**: ``QuickTranslate-portable-win-x64.zip`` / ``QuickTranslate-portable-win-arm64.zip`` — extract and run directly (includes ``.portable`` marker).",
+            "- **Checksums**: ``SHA256SUMS.txt``",
+            "",
+            "> **Note on Unsigned Binaries**: This initial release is unsigned. If Windows SmartScreen prompts on first launch, click **More info** -> **Run anyway**, or verify file integrity using ``SHA256SUMS.txt``."
+          )
+          [System.IO.File]::WriteAllLines($notesPath, $notesLines, [System.Text.UTF8Encoding]::new($false))
 
           $prevPref = $ErrorActionPreference
           $ErrorActionPreference = 'Continue'
