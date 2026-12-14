@@ -3,15 +3,21 @@ name: CI
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-test-package:
     name: Build, Test & Package (Windows)
     runs-on: windows-latest
     timeout-minutes: 25
+    permissions:
+      contents: write
 
     defaults:
       run:
@@ -191,9 +197,104 @@ jobs:
             Write-Host ("Verified {0} ({1:N0} bytes)" -f $file, $item.Length)
           }
 
+      - name: Generate SHA256SUMS.txt
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          [xml]$proj = Get-Content -Path "src/QuickTranslate.App/QuickTranslate.App.csproj" -Raw -Encoding UTF8
+          $appVersion = ($proj.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1).Trim()
+          if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = "0.1.0" }
+
+          $packageNames = @(
+            "QuickTranslate-Setup-$appVersion-win-x64.exe",
+            "QuickTranslate-Setup-$appVersion-win-arm64.exe",
+            "QuickTranslate-portable-win-x64.zip",
+            "QuickTranslate-portable-win-arm64.zip"
+          )
+
+          $lines = New-Object System.Collections.Generic.List[string]
+          foreach ($name in $packageNames) {
+            $filePath = Join-Path "artifacts/packages" $name
+            $hash = (Get-FileHash -Path $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines.Add("$hash  $name")
+          }
+
+          $sumsPath = (Join-Path (Resolve-Path "artifacts/packages").Path "SHA256SUMS.txt")
+          [System.IO.File]::WriteAllLines($sumsPath, $lines, [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Generated SHA256SUMS.txt:"
+          Get-Content -Path $sumsPath | Write-Host
+
       - name: Upload Windows release packages
         uses: actions/upload-artifact@v4
         with:
           name: windows-release-packages
           path: artifacts/packages/*
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $tag = $env:GITHUB_REF_NAME
+          [xml]$proj = Get-Content -Path "src/QuickTranslate.App/QuickTranslate.App.csproj" -Raw -Encoding UTF8
+          $appVersion = ($proj.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1).Trim()
+          if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = "0.1.0" }
+
+          $files = @(
+            "artifacts/packages/QuickTranslate-Setup-$appVersion-win-x64.exe",
+            "artifacts/packages/QuickTranslate-Setup-$appVersion-win-arm64.exe",
+            "artifacts/packages/QuickTranslate-portable-win-x64.zip",
+            "artifacts/packages/QuickTranslate-portable-win-arm64.zip",
+            "artifacts/packages/SHA256SUMS.txt"
+          )
+
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) {
+              throw "Release asset missing: $f"
+            }
+          }
+
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          $notes = @"
+## QuickTranslate for Windows $tag
+
+Native Windows instant translator built with C# + WPF (.NET 8 Self-contained), aligned with macOS QuickTranslate.
+
+### Highlights
+- **Global Hotkey & Instant Panel**: ``Ctrl+Alt+M`` (configurable) with two-stage reveal, Win11 DWM Mica/Acrylic & rounded corners (clean solid fallback on Win10), and IME-safe shortcuts.
+- **Safe Selection Capture**: Dedicated MTA UIA (50ms timeout) + guarded ``Ctrl+C`` fallback with terminal/RDP denylist, large/delayed clipboard protection, and ``Win+V`` history suppression.
+- **Translation & Dictionary**: Staggered 3-provider race (Google / LDFY / MyMemory) with 60s circuit breaker, 11-language offline detector, English slang expander, word dictionary card, and OneCore + online TTS fallback.
+- **6-Tab Settings**: General, Translation, Appearance, Shortcuts, Privacy (Credential Manager API Key & denylist), and About.
+
+### Downloads
+- **Installer (Recommended)**: ``QuickTranslate-Setup-$appVersion-win-x64.exe`` / ``QuickTranslate-Setup-$appVersion-win-arm64.exe`` — installs to ``%LOCALAPPDATA%\Programs\QuickTranslate`` (no admin rights required).
+- **Portable**: ``QuickTranslate-portable-win-x64.zip`` / ``QuickTranslate-portable-win-arm64.zip`` — extract and run directly (includes ``.portable`` marker).
+- **Checksums**: ``SHA256SUMS.txt``
+
+> **Note on Unsigned Binaries**: This initial release is unsigned. If Windows SmartScreen prompts on first launch, click **More info** -> **Run anyway**, or verify file integrity using ``SHA256SUMS.txt``.
+"@
+          [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.UTF8Encoding]::new($false))
+
+          $prevPref = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag 2>$null | Out-Null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevPref
+
+          if ($exists) {
+            gh release edit $tag --title "QuickTranslate for Windows $tag" --notes-file $notesPath
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          else {
+            $createArgs = @('release', 'create', $tag) + $files + @('--title', "QuickTranslate for Windows $tag", '--notes-file', $notesPath)
+            if ($tag -match '-') {
+              $createArgs += '--prerelease'
+            }
+            & gh @createArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
