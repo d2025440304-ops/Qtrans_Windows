@@ -1,0 +1,30 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+*.trx
+*.coverage
+*.coveragexml
+
+# Build & publish artifacts
+publish/
+dist/
+artifacts/
+
+# macOS / OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE / Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

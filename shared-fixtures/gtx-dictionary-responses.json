@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared Google gtx response fixtures for translation + dictionary parsing",
+  "cases": [
+    {
+      "id": "word-run",
+      "includeDictionary": true,
+      "payload": [
+        [
+          ["运行", "run", null, null, 1],
+          [null, null, "Yùnxíng", "rʌn"]
+        ],
+        [
+          ["verb", ["运行", "跑", "经营", "流", "竞选", "操作"]],
+          ["noun", ["跑", "运行", "赛跑", "趋势"]]
+        ],
+        "en"
+      ],
+      "expectedTranslated": "运行",
+      "expectedDetectedLanguage": "en",
+      "expectedPhonetic": "rʌn",
+      "expectedFirstPos": "动词",
+      "expectedFirstMeaningCount": 6
+    },
+    {
+      "id": "sentence-cpp",
+      "includeDictionary": false,
+      "payload": [
+        [
+          ["使用 ", "Use ", null, null, 1],
+          ["std::vector", "std::vector", null, null, 0]
+        ],
+        null,
+        "en"
+      ],
+      "expectedTranslated": "使用 std::vector",
+      "expectedDetectedLanguage": "en",
+      "expectedPhonetic": null,
+      "expectedFirstPos": null,
+      "expectedFirstMeaningCount": 0
+    }
+  ]
+}

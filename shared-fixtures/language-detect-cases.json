@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared offline language detection parity cases (11 SupportedLanguage codes)",
+  "cases": [
+    { "text": "", "expected": null },
+    { "text": "   \n  ", "expected": null },
+    { "text": "What is virtual memory?", "expected": "en" },
+    { "text": "如何使用虚拟内存？", "expected": "zh-CN" },
+    { "text": "繁體中文測試與記憶體管理", "expected": "zh-TW" },
+    { "text": "これは日本語のテストです", "expected": "ja" },
+    { "text": "한국어 번역 테스트입니다", "expected": "ko" },
+    { "text": "Привет, как дела сегодня?", "expected": "ru" },
+    { "text": "Bonjour, comment allez-vous aujourd'hui?", "expected": "fr" },
+    { "text": "Hallo, wie funktioniert das heute?", "expected": "de" },
+    { "text": "Hola, ¿cómo funciona esto hoy?", "expected": "es" },
+    { "text": "Ciao, come funziona questo oggi?", "expected": "it" },
+    { "text": "Olá, como funciona isso hoje com você?", "expected": "pt" }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared English slang expansion parity cases aligned with macOS SlangExpander",
+  "cases": [
+    { "input": "u", "expected": "you" },
+    { "input": "U", "expected": "you" },
+    { "input": "thx u", "expected": "thank you" },
+    { "input": "THX   YOU", "expected": "thank you" },
+    { "input": "thank u!", "expected": "thank you!" },
+    { "input": "thx, btw idk", "expected": "thanks, by the way I don't know" },
+    { "input": "im gonna go rn, brb", "expected": "I'm going to go right now, be right back" },
+    { "input": "guest u2 url", "expected": "guest u2 url" },
+    { "input": "pls gimme ur feedback tbh", "expected": "please give me you're feedback to be honest" },
+    { "input": "np, yw!", "expected": "no problem, you're welcome!" },
+    { "input": "", "expected": "" }
+  ]
+}
