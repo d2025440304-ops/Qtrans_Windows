@@ -2,41 +2,198 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   pull_request:
-    branches: [main]
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
-  test-windows:
-    name: Build & Unit Tests (Windows)
+  build-test-package:
+    name: Build, Test & Package (Windows)
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+
+    defaults:
+      run:
+        shell: pwsh
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8
+      - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
 
       - name: Restore dependencies
-        run: dotnet restore QuickTranslate.sln
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet restore QuickTranslate.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build (Release, Warnings as Errors)
-        run: dotnet build QuickTranslate.sln --configuration Release --no-restore
+      - name: Build Release (TreatWarningsAsErrors)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build QuickTranslate.sln --configuration Release --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run unit tests
-        run: dotnet test QuickTranslate.sln --configuration Release --no-build --verbosity normal --logger "trx;LogFileName=test-results.trx" --results-directory "${{ runner.temp }}/dotnet-test-results"
+      - name: Run unit & static compliance tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet test QuickTranslate.sln --configuration Release --no-build --verbosity normal `
+            --logger "trx;LogFileName=test-results.trx" `
+            --results-directory "${{ runner.temp }}/dotnet-test-results"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Upload test results
+      - name: Upload test results (.trx)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-test-results
           path: ${{ runner.temp }}/dotnet-test-results/*.trx
-          if-no-files-found: ignore
+          if-no-files-found: warn
+
+      - name: Publish self-contained win-x64 & win-arm64
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          dotnet publish src/QuickTranslate.App/QuickTranslate.App.csproj `
+            -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true `
+            -o artifacts/publish/win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          dotnet publish src/QuickTranslate.App/QuickTranslate.App.csproj `
+            -c Release -r win-arm64 --self-contained true `
+            -o artifacts/publish/win-arm64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Assemble & verify portable ZIP archives
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+          New-Item -ItemType Directory -Force -Path "artifacts/packages" | Out-Null
+
+          foreach ($rid in @("win-x64", "win-arm64")) {
+            $publishDir = "artifacts/publish/$rid"
+            $stageDir = "artifacts/portable-staging/$rid"
+            if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
+            New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+            Copy-Item -Path "$publishDir/*" -Destination $stageDir -Recurse -Force
+            Copy-Item -Path "packaging/portable/.portable" -Destination "$stageDir/.portable" -Force
+            Copy-Item -Path "packaging/portable/README.txt" -Destination "$stageDir/README.txt" -Force
+
+            $zipPath = (Join-Path (Resolve-Path "artifacts/packages").Path "QuickTranslate-portable-$rid.zip")
+            if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+
+            [System.IO.Compression.ZipFile]::CreateFromDirectory(
+              (Resolve-Path $stageDir).Path,
+              $zipPath,
+              [System.IO.Compression.CompressionLevel]::Optimal,
+              $false
+            )
+
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+            try {
+              $entries = $archive.Entries | ForEach-Object { $_.FullName }
+              foreach ($required in @(".portable", "README.txt", "QuickTranslate.exe")) {
+                if ($entries -notcontains $required) {
+                  throw "Missing '$required' inside $zipPath"
+                }
+              }
+            }
+            finally {
+              $archive.Dispose()
+            }
+          }
+
+      - name: Locate or install Inno Setup 6 and build dual-arch installers
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Find-Iscc {
+            $candidates = @(
+              (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+              (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"),
+              "C:\ProgramData\chocolatey\bin\iscc.exe"
+            )
+            if (-not [string]::IsNullOrWhiteSpace($env:ChocolateyInstall)) {
+              $candidates += (Join-Path $env:ChocolateyInstall "lib\innosetup\tools\ISCC.exe")
+              $candidates += (Join-Path $env:ChocolateyInstall "bin\iscc.exe")
+            }
+            foreach ($p in $candidates) {
+              if (-not [string]::IsNullOrWhiteSpace($p) -and (Test-Path $p)) {
+                return $p
+              }
+            }
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { return $cmd.Source }
+            return $null
+          }
+
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            Write-Host "ISCC.exe not found on runner; installing Inno Setup via Chocolatey..."
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) {
+            throw "Failed to locate ISCC.exe even after Chocolatey installation."
+          }
+          Write-Host "Using ISCC: $iscc"
+
+          [xml]$proj = Get-Content -Path "src/QuickTranslate.App/QuickTranslate.App.csproj" -Raw -Encoding UTF8
+          $appVersion = ($proj.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1).Trim()
+          if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = "0.1.0" }
+          Write-Host "AppVersion: $appVersion"
+
+          $packagesAbs = (Resolve-Path "artifacts/packages").Path
+          foreach ($pair in @(
+            @{ Arch = "x64"; Rid = "win-x64" },
+            @{ Arch = "arm64"; Rid = "win-arm64" }
+          )) {
+            $publishAbs = (Resolve-Path "artifacts/publish/$($pair.Rid)").Path
+            & $iscc `
+              "/DArch=$($pair.Arch)" `
+              "/DAppVersion=$appVersion" `
+              "/DPublishDir=$publishAbs" `
+              "/DOutputDir=$packagesAbs" `
+              "packaging/installer/QuickTranslate.iss"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Verify all release package outputs
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          [xml]$proj = Get-Content -Path "src/QuickTranslate.App/QuickTranslate.App.csproj" -Raw -Encoding UTF8
+          $appVersion = ($proj.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1).Trim()
+          if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = "0.1.0" }
+
+          $expectedFiles = @(
+            "artifacts/packages/QuickTranslate-portable-win-x64.zip",
+            "artifacts/packages/QuickTranslate-portable-win-arm64.zip",
+            "artifacts/packages/QuickTranslate-Setup-$appVersion-win-x64.exe",
+            "artifacts/packages/QuickTranslate-Setup-$appVersion-win-arm64.exe"
+          )
+
+          foreach ($file in $expectedFiles) {
+            if (-not (Test-Path $file)) {
+              throw "Expected package artifact missing: $file"
+            }
+            $item = Get-Item $file
+            if ($item.Length -le 0) {
+              throw "Package artifact is empty: $file"
+            }
+            Write-Host ("Verified {0} ({1:N0} bytes)" -f $file, $item.Length)
+          }
+
+      - name: Upload Windows release packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-packages
+          path: artifacts/packages/*
+          if-no-files-found: error
