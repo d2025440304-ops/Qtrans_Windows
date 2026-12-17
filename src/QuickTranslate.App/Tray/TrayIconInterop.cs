@@ -15,7 +15,12 @@ internal static class TrayIconInterop
     public const uint NifMessage = 0x00000001;
     public const uint NifIcon = 0x00000002;
     public const uint NifTip = 0x00000004;
+    public const uint NifInfo = 0x00000010;
     public const uint NifShowTip = 0x00000080;
+
+    public const uint NiifInfo = 0x00000001;
+    public const uint NiifWarning = 0x00000002;
+    public const uint NiifError = 0x00000003;
 
     public const uint NotifyIconVersion4 = 4;
 

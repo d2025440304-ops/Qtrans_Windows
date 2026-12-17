@@ -233,6 +233,11 @@ public sealed class WpfWindowManager : IWindowManager, IDisposable
         win.ApplyThemeSurface(_themeManager.IsDarkActive);
         win.ApplySettingsVisuals();
 
+        if (win.WindowState != WindowState.Normal)
+        {
+            win.WindowState = WindowState.Normal;
+        }
+        win.Topmost = true;
         win.ShowActivated = false;
         if (!win.IsVisible)
         {
@@ -262,6 +267,21 @@ public sealed class WpfWindowManager : IWindowManager, IDisposable
             _window.Show();
         }
 
+        if (_window.WindowState != WindowState.Normal)
+        {
+            _window.WindowState = WindowState.Normal;
+        }
+
+        // 先确保窗口处于 TopMost Z 序，防止被前台窗口（如 Win11 记事本）遮挡
+        PInvoke.SetWindowPos(
+            hwnd,
+            HwndTopmost,
+            0,
+            0,
+            0,
+            0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
+
         if (!PInvoke.SetForegroundWindow(hwnd))
         {
             var fgHwnd = PInvoke.GetForegroundWindow();
@@ -281,6 +301,7 @@ public sealed class WpfWindowManager : IWindowManager, IDisposable
 
             try
             {
+                PInvoke.BringWindowToTop(hwnd);
                 PInvoke.SetForegroundWindow(hwnd);
                 _window.Activate();
             }
@@ -291,9 +312,17 @@ public sealed class WpfWindowManager : IWindowManager, IDisposable
                     PInvoke.AttachThreadInput(fgTid, currentTid, false);
                 }
             }
+
+            if (PInvoke.GetForegroundWindow() != hwnd)
+            {
+                // 某些隔离/提权窗口在前台时 SetForegroundWindow 会被系统拒绝，刷新 Topmost 保证面板不被遮挡
+                _window.Topmost = false;
+                _window.Topmost = true;
+            }
         }
         else
         {
+            PInvoke.BringWindowToTop(hwnd);
             _window.Activate();
         }
 

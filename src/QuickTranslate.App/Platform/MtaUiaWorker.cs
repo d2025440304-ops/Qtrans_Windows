@@ -16,7 +16,7 @@ public sealed class MtaUiaWorker : IDisposable
 {
     private const int UiaTextPatternId = 10014;
     private const int UiaTextPattern2Id = 10024;
-    private static readonly TimeSpan OuterTimeout = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan OuterTimeout = TimeSpan.FromMilliseconds(350);
 
     private readonly Channel<UiaReadRequest> _channel;
     private readonly Thread _workerThread;
@@ -134,8 +134,8 @@ public sealed class MtaUiaWorker : IDisposable
         {
             if (new CUIAutomation8() is IUIAutomation2 uia2)
             {
-                uia2.ConnectionTimeout = 50;
-                uia2.TransactionTimeout = 50;
+                uia2.ConnectionTimeout = 150;
+                uia2.TransactionTimeout = 150;
                 return uia2;
             }
         }
@@ -163,18 +163,33 @@ public sealed class MtaUiaWorker : IDisposable
                 return null;
             }
 
-            patternObj = focused.GetCurrentPattern((UIA_PATTERN_ID)UiaTextPattern2Id);
-            if (patternObj is IUIAutomationTextPattern2 textPattern2)
+            try
             {
-                ranges = textPattern2.GetSelection();
+                patternObj = focused.GetCurrentPattern((UIA_PATTERN_ID)UiaTextPattern2Id);
+                if (patternObj is IUIAutomationTextPattern2 textPattern2)
+                {
+                    ranges = textPattern2.GetSelection();
+                }
             }
-            else
+            catch (COMException)
             {
                 ReleaseComObject(ref patternObj);
-                patternObj = focused.GetCurrentPattern((UIA_PATTERN_ID)UiaTextPatternId);
-                if (patternObj is IUIAutomationTextPattern textPattern)
+            }
+
+            if (ranges is null && !ct.IsCancellationRequested)
+            {
+                ReleaseComObject(ref patternObj);
+                try
                 {
-                    ranges = textPattern.GetSelection();
+                    patternObj = focused.GetCurrentPattern((UIA_PATTERN_ID)UiaTextPatternId);
+                    if (patternObj is IUIAutomationTextPattern textPattern)
+                    {
+                        ranges = textPattern.GetSelection();
+                    }
+                }
+                catch (COMException)
+                {
+                    ReleaseComObject(ref patternObj);
                 }
             }
 

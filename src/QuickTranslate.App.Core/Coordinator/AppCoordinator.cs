@@ -202,6 +202,11 @@ public sealed class AppCoordinator : IDisposable
                 _state = CoordinatorState.ActiveReady;
             }
 
+            if (captureSelection && target.IsElevated)
+            {
+                _mainViewModel.SetSelectionNotice("目标窗口以管理员权限运行（受系统 UIPI 限制），无法自动取词，请手动输入或粘贴原文。");
+            }
+
             _windowManager.PromoteToForegroundAndFocus();
             return;
         }
@@ -225,10 +230,10 @@ public sealed class AppCoordinator : IDisposable
             settings.ClipboardFallbackDenyList,
             SelectionGuard.MaxSelectionLength);
 
-        SelectionPayload? payload = null;
+        SelectionReadResult readResult;
         try
         {
-            payload = await _selectionReader.ReadSelectionAsync(target, options, captureToken).ConfigureAwait(false);
+            readResult = await _selectionReader.ReadSelectionWithStatusAsync(target, options, captureToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -236,7 +241,7 @@ public sealed class AppCoordinator : IDisposable
         }
         catch
         {
-            payload = null;
+            readResult = new SelectionReadResult(null, SelectionReadOutcome.ClipboardBusyOrFailed);
         }
 
         lock (_gate)
@@ -259,6 +264,7 @@ public sealed class AppCoordinator : IDisposable
 
         _windowManager.PromoteToForegroundAndFocus();
 
+        var payload = readResult.Payload;
         if (payload is not null && !string.IsNullOrWhiteSpace(payload.Text))
         {
             lock (_gate)
@@ -274,7 +280,34 @@ public sealed class AppCoordinator : IDisposable
 
             _mainViewModel.FillSelection(payload.Text, payload.CapturedAt);
         }
+        else
+        {
+            lock (_gate)
+            {
+                if (captureToken.IsCancellationRequested ||
+                    Volatile.Read(ref _sessionToken) != token ||
+                    _state != CoordinatorState.ActiveReady ||
+                    _disposed)
+                {
+                    return;
+                }
+            }
+
+            _mainViewModel.SetSelectionNotice(GetSelectionFailureNotice(readResult.Outcome));
+        }
     }
+
+    private static string GetSelectionFailureNotice(SelectionReadOutcome outcome) => outcome switch
+    {
+        SelectionReadOutcome.ElevatedTargetBlocked or SelectionReadOutcome.UipiBlocked =>
+            "目标窗口以管理员权限运行（受系统 UIPI 限制），无法自动取词，请手动输入或粘贴原文。",
+        SelectionReadOutcome.ClipboardBlockedByPolicy =>
+            "未取到选中文本（当前应用已禁用自动复制取词，请手动输入或粘贴）。",
+        SelectionReadOutcome.ClipboardBlockedByUnsafeData =>
+            "未取到选中文本（剪贴板含图片/文件等非文本内容，请手动输入或粘贴）。",
+        _ =>
+            "未取到选中文本，可直接输入或粘贴原文翻译。",
+    };
 
     private void CancelCaptureAndSetActive()
     {

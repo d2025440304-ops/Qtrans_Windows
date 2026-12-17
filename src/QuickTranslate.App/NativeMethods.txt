@@ -15,6 +15,7 @@ GetForegroundWindow
 GetWindowThreadProcessId
 AttachThreadInput
 SetForegroundWindow
+BringWindowToTop
 IsWindow
 GetWindowRect
 GetCursorPos

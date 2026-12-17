@@ -146,6 +146,7 @@ public partial class MainWindow : Window
         SourcePlaceholder.FontSize = inputSize;
         ResultTextBox.FontSize = outputSize;
         EmptyStateView.FontSize = Math.Max(11, outputSize - 1);
+        SelectionNoticeText.FontSize = Math.Max(11, outputSize - 2.5);
 
         UpdateSplitLayout();
     }
@@ -665,6 +666,7 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.ResultText):
             case nameof(MainViewModel.IsLoading):
             case nameof(MainViewModel.ErrorMessage):
+            case nameof(MainViewModel.SelectionNotice):
                 SyncTranslationState();
                 break;
 
@@ -719,13 +721,27 @@ public partial class MainWindow : Window
         var hasResult = !string.IsNullOrEmpty(_viewModel.ResultText);
         var isLoading = _viewModel.IsLoading;
         var error = _viewModel.ErrorMessage;
+        var notice = _viewModel.SelectionNotice;
 
         UpdatingIndicator.Visibility = isLoading && hasResult ? Visibility.Visible : Visibility.Collapsed;
         CopyResultButton.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
 
         LoadingStateView.Visibility = isLoading && !hasResult ? Visibility.Visible : Visibility.Collapsed;
         ErrorStateView.Visibility = !isLoading && !string.IsNullOrEmpty(error) ? Visibility.Visible : Visibility.Collapsed;
-        EmptyStateView.Visibility = !isLoading && string.IsNullOrEmpty(error) && !hasResult ? Visibility.Visible : Visibility.Collapsed;
+        var showEmpty = !isLoading && string.IsNullOrEmpty(error) && !hasResult;
+        EmptyStateContainer.Visibility = showEmpty ? Visibility.Visible : Visibility.Collapsed;
+        if (!string.IsNullOrEmpty(notice))
+        {
+            SelectionNoticeText.Text = notice;
+            SelectionNoticeText.Visibility = Visibility.Visible;
+            EmptyStateView.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            SelectionNoticeText.Text = string.Empty;
+            SelectionNoticeText.Visibility = Visibility.Collapsed;
+            EmptyStateView.Visibility = Visibility.Visible;
+        }
         ResultTextBox.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
 
         if (!string.IsNullOrEmpty(error))

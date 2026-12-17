@@ -37,6 +37,7 @@ public partial class App : Application
     private NetworkChangeMonitor? _networkMonitor;
     private JsonSettingsStore? _settingsStore;
     private SettingsWindow? _settingsWindow;
+    private string? _lastNotifiedHotkeyError;
     private bool _shuttingDown;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -158,7 +159,16 @@ public partial class App : Application
             _mainViewModel,
             settingsProvider: () => _settingsViewModel.CurrentSettings);
 
-        _hotkeyManager.HotkeyPressed += () => _ = _coordinator.OnHotkeyPressedAsync();
+        _hotkeyManager.HotkeyPressed += async () =>
+        {
+            try
+            {
+                await _coordinator.OnHotkeyPressedAsync();
+            }
+            catch
+            {
+            }
+        };
 
         _singleInstanceGuard.ShowRequested += () =>
             Dispatcher.BeginInvoke(() => _ = _coordinator.ShowOrActivateAsync());
@@ -182,7 +192,11 @@ public partial class App : Application
         {
             if (args.PropertyName is nameof(HotkeyConflictController.ActiveHotkey) or nameof(HotkeyConflictController.HotkeyError))
             {
-                Dispatcher.BeginInvoke(() => _trayIconManager?.UpdateTooltip());
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _trayIconManager?.UpdateTooltip();
+                    NotifyHotkeyStatusIfChanged();
+                });
             }
         };
 
@@ -196,6 +210,7 @@ public partial class App : Application
         _windowManager.EnsurePrewarmed();
         _hotkeyController.Start(_settingsViewModel.CurrentSettings.GetHotkeyConfig());
         _trayIconManager.Initialize();
+        NotifyHotkeyStatusIfChanged();
         _networkMonitor.Start();
     }
 
@@ -203,6 +218,35 @@ public partial class App : Application
     {
         DisposeResources();
         base.OnExit(e);
+    }
+
+    private void NotifyHotkeyStatusIfChanged()
+    {
+        if (_shuttingDown || _hotkeyController is null || _trayIconManager is null)
+        {
+            return;
+        }
+
+        var currentError = _hotkeyController.HotkeyError;
+        if (!string.IsNullOrEmpty(currentError))
+        {
+            if (!string.Equals(_lastNotifiedHotkeyError, currentError, StringComparison.Ordinal))
+            {
+                _lastNotifiedHotkeyError = currentError;
+                _trayIconManager.ShowBalloonNotification(
+                    "QuickTranslate 快捷键不可用",
+                    currentError,
+                    isWarning: true);
+            }
+        }
+        else if (_lastNotifiedHotkeyError is not null)
+        {
+            _lastNotifiedHotkeyError = null;
+            _trayIconManager.ShowBalloonNotification(
+                "QuickTranslate 快捷键已恢复",
+                $"全局快捷键 {_hotkeyController.ActiveHotkey.DisplayText} 已就绪。",
+                isWarning: false);
+        }
     }
 
     private void OpenSettingsWindow()

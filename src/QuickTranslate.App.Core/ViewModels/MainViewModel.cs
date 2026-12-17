@@ -31,6 +31,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _resultText = string.Empty;
     private bool _isLoading;
     private string? _errorMessage;
+    private string? _selectionNotice;
     private DictionaryEntry? _dictionary;
     private string _directionText;
     private string? _targetLanguageOverride;
@@ -94,6 +95,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (!string.IsNullOrWhiteSpace(next))
+            {
+                SelectionNotice = null;
+            }
+
             ScheduleTranslation(skipDebounce: false);
         }
     }
@@ -114,6 +120,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         get => _errorMessage;
         private set => SetProperty(ref _errorMessage, value);
+    }
+
+    public string? SelectionNotice
+    {
+        get => _selectionNotice;
+        private set => SetProperty(ref _selectionNotice, value);
+    }
+
+    public void SetSelectionNotice(string? message)
+    {
+        SelectionNotice = string.IsNullOrWhiteSpace(message) ? null : message.Trim();
     }
 
     public DictionaryEntry? Dictionary
@@ -208,6 +225,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(InputText));
         }
 
+        SelectionNotice = null;
         ClearResult();
     }
 
@@ -217,6 +235,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public void ResetForNewSession(string? defaultTarget)
     {
         ClearInputAndResult();
+        SelectionNotice = null;
 
         var normalized = NormalizeLanguageCode(defaultTarget);
         if (!string.Equals(_targetLanguageOverride, normalized, StringComparison.Ordinal))
@@ -350,6 +369,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
+        SelectionNotice = null;
         TranslateImmediately(truncated);
         return true;
     }

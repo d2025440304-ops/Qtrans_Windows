@@ -245,4 +245,60 @@ public sealed class AppCoordinatorTests
         Assert.Equal(CoordinatorState.Hidden, coordinator.State);
         Assert.Equal("", vm.InputText);
     }
+
+    [Fact]
+    public async Task ElevatedTarget_RevealsPanelAndSetsUipiNotice()
+    {
+        var window = new MockWindowManager();
+        var foreground = new MockForegroundPolicy
+        {
+            Target = new ForegroundTarget(200, 999, "notepad.exe", IsElevated: true, DateTimeOffset.UtcNow),
+        };
+        var reader = new MockSelectionReader();
+        var settings = new AppSettingsModel { AutoReadSelection = true };
+        using var vm = new MainViewModel(new TranslationService(new MockTranslationProvider("你好")));
+        using var coordinator = new AppCoordinator(window, foreground, reader, vm, () => settings);
+
+        await coordinator.OnHotkeyPressedAsync();
+
+        Assert.Equal(CoordinatorState.ActiveReady, coordinator.State);
+        Assert.True(window.IsVisible);
+        Assert.NotNull(vm.SelectionNotice);
+        Assert.Contains("UIPI", vm.SelectionNotice);
+    }
+
+    [Theory]
+    [InlineData(SelectionReadOutcome.NoSelection, "未取到选中文本")]
+    [InlineData(SelectionReadOutcome.ClipboardBlockedByPolicy, "未取到选中文本")]
+    [InlineData(SelectionReadOutcome.ClipboardBlockedByUnsafeData, "未取到选中文本")]
+    [InlineData(SelectionReadOutcome.UipiBlocked, "UIPI")]
+    public async Task CaptureFailure_StillRevealsPanelAndDisplaysNotice_ClearedOnTyping(
+        SelectionReadOutcome outcome,
+        string expectedSubstring)
+    {
+        var window = new MockWindowManager();
+        var foreground = new MockForegroundPolicy
+        {
+            Target = new ForegroundTarget(101, 42, "notepad.exe", IsElevated: false, DateTimeOffset.UtcNow),
+        };
+        var reader = new MockSelectionReader
+        {
+            StatusHandler = (_, _, _) => Task.FromResult(new SelectionReadResult(null, outcome)),
+        };
+        var settings = new AppSettingsModel { AutoReadSelection = true };
+        using var vm = new MainViewModel(new TranslationService(new MockTranslationProvider("你好")));
+        using var coordinator = new AppCoordinator(window, foreground, reader, vm, () => settings);
+
+        await coordinator.OnHotkeyPressedAsync();
+
+        Assert.Equal(CoordinatorState.ActiveReady, coordinator.State);
+        Assert.True(window.IsVisible);
+        Assert.Equal(1, window.ShowNoActivateCalls);
+        Assert.Equal(1, window.PromoteCalls);
+        Assert.NotNull(vm.SelectionNotice);
+        Assert.Contains(expectedSubstring, vm.SelectionNotice);
+
+        vm.InputText = "hello";
+        Assert.Null(vm.SelectionNotice);
+    }
 }

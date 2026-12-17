@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using QuickTranslate.App.Core.Contracts;
@@ -152,7 +153,14 @@ public sealed class Win32HotkeyManager : IGlobalHotkeyManager, IDisposable
 
         if (!registered)
         {
-            error = $"{config.DisplayText} 注册失败，可能被其他应用占用。";
+            var win32Err = Marshal.GetLastWin32Error();
+            error = win32Err switch
+            {
+                1409 => $"{config.DisplayText} 注册失败，已被其他应用占用。",
+                5 => $"{config.DisplayText} 注册失败，受系统权限隔离（UIPI）限制。",
+                _ when win32Err != 0 => $"{config.DisplayText} 注册失败（错误 {win32Err}），可能被其他应用占用。",
+                _ => $"{config.DisplayText} 注册失败，可能被其他应用占用。",
+            };
             return false;
         }
 

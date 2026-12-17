@@ -79,6 +79,39 @@ public sealed class TrayIconManager : IDisposable
         AddOrUpdateTrayIcon(add: false);
     }
 
+    public void ShowBalloonNotification(string title, string message, bool isWarning = false)
+    {
+        if (_disposed || !_iconAdded || _hwndSource is null || _hwndSource.Handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var safeTitle = string.IsNullOrWhiteSpace(title) ? "QuickTranslate" : title.Trim();
+        if (safeTitle.Length > 63) safeTitle = safeTitle[..63];
+
+        var safeMsg = (message ?? string.Empty).Trim();
+        if (safeMsg.Length > 255) safeMsg = safeMsg[..255];
+
+        var (hotkey, error) = _getHotkeyState();
+        var tip = error is null
+            ? $"QuickTranslate ({hotkey.DisplayText})"
+            : "QuickTranslate（快捷键冲突）";
+
+        var data = new TrayIconInterop.NOTIFYICONDATAW
+        {
+            cbSize = (uint)Marshal.SizeOf<TrayIconInterop.NOTIFYICONDATAW>(),
+            hWnd = _hwndSource.Handle,
+            uID = TrayIconId,
+            uFlags = TrayIconInterop.NifInfo | TrayIconInterop.NifTip | TrayIconInterop.NifShowTip,
+            szTip = tip,
+            szInfoTitle = safeTitle,
+            szInfo = safeMsg,
+            dwInfoFlags = isWarning ? TrayIconInterop.NiifWarning : TrayIconInterop.NiifInfo,
+        };
+
+        TrayIconInterop.Shell_NotifyIconW(TrayIconInterop.NimModify, ref data);
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

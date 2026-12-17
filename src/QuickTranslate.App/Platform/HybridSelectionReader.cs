@@ -26,25 +26,40 @@ public sealed class HybridSelectionReader : ISelectionReader
         SelectionReadOptions options,
         CancellationToken ct)
     {
+        var result = await ReadSelectionWithStatusAsync(target, options, ct).ConfigureAwait(false);
+        return result.Payload;
+    }
+
+    public async Task<SelectionReadResult> ReadSelectionWithStatusAsync(
+        ForegroundTarget target,
+        SelectionReadOptions options,
+        CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
 
         if (ct.IsCancellationRequested)
         {
-            return null;
+            return new SelectionReadResult(null, SelectionReadOutcome.NoSelection);
         }
 
         var uiaText = await _uiaWorker.ReadSelectedTextAsync(options.MaxLength, ct).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(uiaText))
         {
-            return new SelectionPayload(
+            var payload = new SelectionPayload(
                 SelectionGuard.Truncate(uiaText, options.MaxLength),
                 DateTimeOffset.UtcNow);
+            return new SelectionReadResult(payload, SelectionReadOutcome.Captured);
         }
 
         if (ct.IsCancellationRequested)
         {
-            return null;
+            return new SelectionReadResult(null, SelectionReadOutcome.NoSelection);
+        }
+
+        if (target.IsElevated)
+        {
+            return new SelectionReadResult(null, SelectionReadOutcome.ElevatedTargetBlocked);
         }
 
         var isDenyListed = ForegroundPolicyEvaluator.IsClipboardFallbackBlocked(
@@ -58,18 +73,27 @@ public sealed class HybridSelectionReader : ISelectionReader
             isDenyListedProcess: isDenyListed,
             uiaText: uiaText))
         {
-            return null;
+            return new SelectionReadResult(null, SelectionReadOutcome.ClipboardBlockedByPolicy);
         }
 
-        var fallbackText = await _clipboardFallback.TryCopySelectionAsync(options.MaxLength, ct)
+        var copyResult = await _clipboardFallback.TryCopySelectionWithStatusAsync(options.MaxLength, ct)
             .ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(fallbackText))
+
+        if (copyResult.Outcome == ClipboardCopyOutcome.Success && !string.IsNullOrWhiteSpace(copyResult.Text))
         {
-            return null;
+            var payload = new SelectionPayload(
+                SelectionGuard.Truncate(copyResult.Text, options.MaxLength),
+                DateTimeOffset.UtcNow);
+            return new SelectionReadResult(payload, SelectionReadOutcome.Captured);
         }
 
-        return new SelectionPayload(
-            SelectionGuard.Truncate(fallbackText, options.MaxLength),
-            DateTimeOffset.UtcNow);
+        var outcome = copyResult.Outcome switch
+        {
+            ClipboardCopyOutcome.UipiBlocked => SelectionReadOutcome.UipiBlocked,
+            ClipboardCopyOutcome.UnsafeClipboardSkipped => SelectionReadOutcome.ClipboardBlockedByUnsafeData,
+            _ => SelectionReadOutcome.NoSelection,
+        };
+
+        return new SelectionReadResult(null, outcome);
     }
 }

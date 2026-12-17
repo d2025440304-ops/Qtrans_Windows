@@ -107,6 +107,8 @@ public sealed class Win32ClipboardAccess : IClipboardAccess
         {
             var seq = PInvoke.GetClipboardSequenceNumber();
             var entries = new List<ClipboardFormatData>();
+            var skippedNonWhitelisted = false;
+            var hasSafeText = false;
             uint format = 0;
 
             while (true)
@@ -123,10 +125,21 @@ public sealed class Win32ClipboardAccess : IClipboardAccess
                     formatName = GetRegisteredFormatName(format);
                 }
 
-                // 严格按安全策略：在调用 GetClipboardData/GlobalSize/GlobalLock 前检查格式白名单
-                if (ClipboardSafetyPolicy.ShouldAbortFormatBeforeGlobalSize(format, formatName))
+                // GDI/Owner/文件格式立即中止，绝不触碰或覆盖用户的图片/文件剪贴板
+                if (ClipboardSafetyPolicy.IsGdiOrOwnerFormat(format) ||
+                    ClipboardSafetyPolicy.IsFileDropFormat(format))
                 {
                     return null;
+                }
+
+                // 非白名单格式（含系统 Win+V 隐私标记、浏览器/VS Code/微信附加的 OLE 元数据）跳过读取（不调用 GetClipboardData/GlobalSize/GlobalLock）
+                if (!ClipboardSafetyPolicy.IsSafeWhitelistedFormat(format, formatName))
+                {
+                    if (!IsKnownBenignClipboardMarker(formatName))
+                    {
+                        skippedNonWhitelisted = true;
+                    }
+                    continue;
                 }
 
                 var dataHandle = PInvoke.GetClipboardData(format);
@@ -154,11 +167,21 @@ public sealed class Win32ClipboardAccess : IClipboardAccess
                     var buffer = new byte[(int)rawSize];
                     Marshal.Copy((IntPtr)ptr, buffer, 0, buffer.Length);
                     entries.Add(new ClipboardFormatData(format, formatName, buffer));
+                    if (format is ClipboardSafetyPolicy.CfUnicodeText or ClipboardSafetyPolicy.CfText or ClipboardSafetyPolicy.CfOemText)
+                    {
+                        hasSafeText = true;
+                    }
                 }
                 finally
                 {
                     PInvoke.GlobalUnlock(hMem);
                 }
+            }
+
+            // 若剪贴板仅包含未知自定义格式且没有任何安全文本，保守放弃回退以免丢失源应用专有对象
+            if (skippedNonWhitelisted && !hasSafeText)
+            {
+                return null;
             }
 
             return new ClipboardSnapshot(entries, seq);
@@ -217,6 +240,21 @@ public sealed class Win32ClipboardAccess : IClipboardAccess
         {
             PInvoke.CloseClipboard();
         }
+    }
+
+    private static bool IsKnownBenignClipboardMarker(string? formatName)
+    {
+        if (string.IsNullOrEmpty(formatName))
+        {
+            return false;
+        }
+
+        return formatName is
+            ClipboardSafetyPolicy.CanIncludeInClipboardHistoryFormat or
+            ClipboardSafetyPolicy.CanUploadToCloudClipboardFormat or
+            ClipboardSafetyPolicy.ExcludeFromMonitorProcessingFormat or
+            "DataObject" or
+            "Ole Private Data";
     }
 
     private static bool TryOpenClipboardWithRetry()

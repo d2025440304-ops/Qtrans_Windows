@@ -7,18 +7,35 @@ using Windows.Win32.UI.Input.KeyboardAndMouse;
 
 namespace QuickTranslate.App.Platform;
 
+public enum ClipboardCopyOutcome
+{
+    Success,
+    EmptyOrTimeout,
+    UnsafeClipboardSkipped,
+    UipiBlocked,
+    Canceled,
+}
+
+public readonly record struct ClipboardCopyResult(
+    string? Text,
+    ClipboardCopyOutcome Outcome);
+
 /// <summary>
 /// Stage 2 安全剪贴板回退：
 /// - SemaphoreSlim(1, 1) 单飞串行化，防止连续热键交叉破坏剪贴板快照；
-/// - 发送前校验安全快照、等待非 Ctrl 修饰键及触发键释放（≤120ms）、注入 0xFF Alt 菜单掩码；
-/// - SendInput 返回 0（UIPI 拦截）立即恢复并退出；
-/// - 轮询 GetClipboardSequenceNumber（≤120ms）读取文本后立即恢复快照并写入 Win+V 屏蔽标记。
+/// - 发送前等待热键修饰键与触发键完全释放（≤250ms），避免 Ctrl 抬起竞态把选中文本覆盖成 'c' 或 Alt 误触记事本菜单栏；
+/// - SendInput 返回 0（UIPI 拦截）立即恢复并给出状态；
+/// - 轮询 GetClipboardSequenceNumber（≤300ms）+ 剪贴板短暂占用重试 + 最多 2 次复制尝试，最后恢复快照并写入 Win+V 屏蔽标记。
 /// </summary>
 public sealed class ClipboardFallback : IDisposable
 {
-    private const int ModifierReleaseTimeoutMs = 120;
-    private const int SequencePollTimeoutMs = 120;
+    private const int ModifierReleaseTimeoutMs = 250;
+    private const int SequencePollTimeoutMs = 300;
     private const int PollStepMs = 5;
+    private const int MaxCopyAttempts = 2;
+    private const int RetryDelayMs = 35;
+    private const int ReadRetryCount = 3;
+    private const int ReadRetryDelayMs = 15;
     private const ushort VkMask0xFF = 0xFF;
     private const ushort VkKeyC = 0x43;
 
@@ -37,9 +54,15 @@ public sealed class ClipboardFallback : IDisposable
 
     public async Task<string?> TryCopySelectionAsync(int maxLength, CancellationToken ct)
     {
+        var result = await TryCopySelectionWithStatusAsync(maxLength, ct).ConfigureAwait(false);
+        return result.Outcome == ClipboardCopyOutcome.Success ? result.Text : null;
+    }
+
+    public async Task<ClipboardCopyResult> TryCopySelectionWithStatusAsync(int maxLength, CancellationToken ct)
+    {
         if (_disposed || ct.IsCancellationRequested)
         {
-            return null;
+            return new ClipboardCopyResult(null, ClipboardCopyOutcome.Canceled);
         }
 
         await _singleFlight.WaitAsync(ct).ConfigureAwait(false);
@@ -47,41 +70,65 @@ public sealed class ClipboardFallback : IDisposable
         {
             if (_disposed || ct.IsCancellationRequested)
             {
-                return null;
+                return new ClipboardCopyResult(null, ClipboardCopyOutcome.Canceled);
             }
 
             var triggerVk = _hotkeyProvider().VirtualKey;
-            await WaitForNonCtrlKeysReleasedAsync(triggerVk, ct).ConfigureAwait(false);
+            await WaitForHotkeyKeysReleasedAsync(triggerVk, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
 
             var snapshot = _clipboardAccess.CaptureSafeSnapshot(ClipboardSafetyPolicy.MaxFormatBytes);
             if (snapshot is null)
             {
-                return null;
+                return new ClipboardCopyResult(null, ClipboardCopyOutcome.UnsafeClipboardSkipped);
             }
 
             try
             {
-                ct.ThrowIfCancellationRequested();
-
-                var seqBefore = _clipboardAccess.GetSequenceNumber();
-                if (!SendSafeCtrlC(triggerVk))
+                for (var attempt = 0; attempt < MaxCopyAttempts; attempt++)
                 {
-                    return null;
+                    ct.ThrowIfCancellationRequested();
+
+                    if (attempt > 0)
+                    {
+                        await Task.Delay(RetryDelayMs, ct).ConfigureAwait(false);
+                        await WaitForHotkeyKeysReleasedAsync(triggerVk, ct).ConfigureAwait(false);
+                    }
+
+                    var seqBefore = _clipboardAccess.GetSequenceNumber();
+                    if (!SendSafeCtrlC(triggerVk))
+                    {
+                        return new ClipboardCopyResult(null, ClipboardCopyOutcome.UipiBlocked);
+                    }
+
+                    var changed = await WaitForClipboardChangeAsync(seqBefore, ct).ConfigureAwait(false);
+                    if (!changed || ct.IsCancellationRequested)
+                    {
+                        continue;
+                    }
+
+                    for (var readAttempt = 0; readAttempt < ReadRetryCount; readAttempt++)
+                    {
+                        if (ct.IsCancellationRequested)
+                        {
+                            return new ClipboardCopyResult(null, ClipboardCopyOutcome.Canceled);
+                        }
+
+                        if (_clipboardAccess.TryReadText(out var text) && !string.IsNullOrWhiteSpace(text))
+                        {
+                            return new ClipboardCopyResult(
+                                SelectionGuard.Truncate(text, maxLength),
+                                ClipboardCopyOutcome.Success);
+                        }
+
+                        if (readAttempt + 1 < ReadRetryCount)
+                        {
+                            await Task.Delay(ReadRetryDelayMs, ct).ConfigureAwait(false);
+                        }
+                    }
                 }
 
-                var changed = await WaitForClipboardChangeAsync(seqBefore, ct).ConfigureAwait(false);
-                if (!changed || ct.IsCancellationRequested)
-                {
-                    return null;
-                }
-
-                if (_clipboardAccess.TryReadText(out var text) && !string.IsNullOrWhiteSpace(text))
-                {
-                    return SelectionGuard.Truncate(text, maxLength);
-                }
-
-                return null;
+                return new ClipboardCopyResult(null, ClipboardCopyOutcome.EmptyOrTimeout);
             }
             finally
             {
@@ -90,7 +137,7 @@ public sealed class ClipboardFallback : IDisposable
         }
         catch (OperationCanceledException)
         {
-            return null;
+            return new ClipboardCopyResult(null, ClipboardCopyOutcome.Canceled);
         }
         finally
         {
@@ -105,13 +152,13 @@ public sealed class ClipboardFallback : IDisposable
         _singleFlight.Dispose();
     }
 
-    private static async Task WaitForNonCtrlKeysReleasedAsync(uint triggerVk, CancellationToken ct)
+    private static async Task WaitForHotkeyKeysReleasedAsync(uint triggerVk, CancellationToken ct)
     {
         var elapsed = 0;
         while (elapsed < ModifierReleaseTimeoutMs)
         {
             ct.ThrowIfCancellationRequested();
-            if (!AreBlockingKeysPressed(triggerVk))
+            if (!AreAnyHotkeyKeysPressed(triggerVk))
             {
                 return;
             }
@@ -121,13 +168,13 @@ public sealed class ClipboardFallback : IDisposable
         }
     }
 
-    private static async Task<bool> WaitForClipboardChangeAsync(uint seqBefore, CancellationToken ct)
+    private async Task<bool> WaitForClipboardChangeAsync(uint seqBefore, CancellationToken ct)
     {
         var elapsed = 0;
         while (elapsed < SequencePollTimeoutMs)
         {
             ct.ThrowIfCancellationRequested();
-            if (_isSequenceChanged(seqBefore, _clipboardSequenceProvider()))
+            if (_clipboardAccess.GetSequenceNumber() != seqBefore)
             {
                 return true;
             }
@@ -136,16 +183,15 @@ public sealed class ClipboardFallback : IDisposable
             elapsed += PollStepMs;
         }
 
-        return _isSequenceChanged(seqBefore, _clipboardSequenceProvider());
+        return _clipboardAccess.GetSequenceNumber() != seqBefore;
     }
 
-    private static uint _clipboardSequenceProvider() => PInvoke.GetClipboardSequenceNumber();
-
-    private static bool _isSequenceChanged(uint before, uint after) => after != before;
-
-    private static bool AreBlockingKeysPressed(uint triggerVk)
+    private static bool AreAnyHotkeyKeysPressed(uint triggerVk)
     {
-        if (IsKeyPressed(VIRTUAL_KEY.VK_MENU) ||
+        if (IsKeyPressed(VIRTUAL_KEY.VK_CONTROL) ||
+            IsKeyPressed(VIRTUAL_KEY.VK_LCONTROL) ||
+            IsKeyPressed(VIRTUAL_KEY.VK_RCONTROL) ||
+            IsKeyPressed(VIRTUAL_KEY.VK_MENU) ||
             IsKeyPressed(VIRTUAL_KEY.VK_LMENU) ||
             IsKeyPressed(VIRTUAL_KEY.VK_RMENU) ||
             IsKeyPressed(VIRTUAL_KEY.VK_SHIFT) ||
@@ -169,14 +215,14 @@ public sealed class ClipboardFallback : IDisposable
 
     private static unsafe bool SendSafeCtrlC(uint triggerVk)
     {
-        var inputs = new List<INPUT>(12);
+        var inputs = new List<INPUT>(14);
 
         var altHeld = IsKeyPressed(VIRTUAL_KEY.VK_MENU) ||
                       IsKeyPressed(VIRTUAL_KEY.VK_LMENU) ||
                       IsKeyPressed(VIRTUAL_KEY.VK_RMENU);
         if (altHeld)
         {
-            // 注入 0xFF 掩码键防止抬起 Alt 时误触发目标窗口菜单栏焦点
+            // 注入 0xFF 掩码键防止抬起 Alt 时误触发目标窗口（如记事本）菜单栏焦点
             inputs.Add(CreateKeyInput((VIRTUAL_KEY)VkMask0xFF, keyUp: false));
             inputs.Add(CreateKeyInput((VIRTUAL_KEY)VkMask0xFF, keyUp: true));
             if (IsKeyPressed(VIRTUAL_KEY.VK_LMENU)) inputs.Add(CreateKeyInput(VIRTUAL_KEY.VK_LMENU, keyUp: true));
@@ -192,19 +238,21 @@ public sealed class ClipboardFallback : IDisposable
             inputs.Add(CreateKeyInput((VIRTUAL_KEY)triggerVk, keyUp: true));
         }
 
-        var ctrlAlreadyHeld = IsKeyPressed(VIRTUAL_KEY.VK_LCONTROL) || IsKeyPressed(VIRTUAL_KEY.VK_RCONTROL);
-        if (!ctrlAlreadyHeld)
+        var lctrlHeld = IsKeyPressed(VIRTUAL_KEY.VK_LCONTROL);
+        var rctrlHeld = IsKeyPressed(VIRTUAL_KEY.VK_RCONTROL);
+        if (rctrlHeld)
+        {
+            inputs.Add(CreateKeyInput(VIRTUAL_KEY.VK_RCONTROL, keyUp: true));
+        }
+
+        if (!lctrlHeld)
         {
             inputs.Add(CreateKeyInput(VIRTUAL_KEY.VK_LCONTROL, keyUp: false));
         }
 
         inputs.Add(CreateKeyInput((VIRTUAL_KEY)VkKeyC, keyUp: false));
         inputs.Add(CreateKeyInput((VIRTUAL_KEY)VkKeyC, keyUp: true));
-
-        if (!ctrlAlreadyHeld)
-        {
-            inputs.Add(CreateKeyInput(VIRTUAL_KEY.VK_LCONTROL, keyUp: true));
-        }
+        inputs.Add(CreateKeyInput(VIRTUAL_KEY.VK_LCONTROL, keyUp: true));
 
         var span = CollectionsMarshal.AsSpan(inputs);
         fixed (INPUT* pInputs = span)

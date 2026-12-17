@@ -127,6 +127,7 @@ internal sealed class MockForegroundPolicy : IForegroundPolicy
 internal sealed class MockSelectionReader : ISelectionReader
 {
     public Func<ForegroundTarget, SelectionReadOptions, CancellationToken, Task<SelectionPayload?>>? Handler { get; set; }
+    public Func<ForegroundTarget, SelectionReadOptions, CancellationToken, Task<SelectionReadResult>>? StatusHandler { get; set; }
     public int CallCount { get; private set; }
 
     public Task<SelectionPayload?> ReadSelectionAsync(
@@ -138,6 +139,24 @@ internal sealed class MockSelectionReader : ISelectionReader
         return Handler is not null
             ? Handler(target, options, ct)
             : Task.FromResult<SelectionPayload?>(null);
+    }
+
+    public async Task<SelectionReadResult> ReadSelectionWithStatusAsync(
+        ForegroundTarget target,
+        SelectionReadOptions options,
+        CancellationToken ct)
+    {
+        if (StatusHandler is not null)
+        {
+            CallCount++;
+            return await StatusHandler(target, options, ct).ConfigureAwait(false);
+        }
+
+        var payload = await ReadSelectionAsync(target, options, ct).ConfigureAwait(false);
+        var outcome = payload is not null && !string.IsNullOrWhiteSpace(payload.Text)
+            ? SelectionReadOutcome.Captured
+            : SelectionReadOutcome.NoSelection;
+        return new SelectionReadResult(payload, outcome);
     }
 }
 

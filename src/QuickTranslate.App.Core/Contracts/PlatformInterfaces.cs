@@ -24,6 +24,18 @@ public interface ISelectionReader
         ForegroundTarget target,
         SelectionReadOptions options,
         CancellationToken ct);
+
+    async Task<SelectionReadResult> ReadSelectionWithStatusAsync(
+        ForegroundTarget target,
+        SelectionReadOptions options,
+        CancellationToken ct)
+    {
+        var payload = await ReadSelectionAsync(target, options, ct).ConfigureAwait(false);
+        var outcome = payload is not null && !string.IsNullOrWhiteSpace(payload.Text)
+            ? SelectionReadOutcome.Captured
+            : SelectionReadOutcome.NoSelection;
+        return new SelectionReadResult(payload, outcome);
+    }
 }
 
 public interface IClipboardAccess

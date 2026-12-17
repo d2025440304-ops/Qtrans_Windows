@@ -21,6 +21,24 @@ public sealed record SelectionPayload(
     DateTimeOffset CapturedAt);
 
 /// <summary>
+/// 选区读取诊断结果，用于区分成功、无选区、UIPI 拦截与策略拦截。
+/// </summary>
+public enum SelectionReadOutcome
+{
+    Captured,
+    NoSelection,
+    ElevatedTargetBlocked,
+    UipiBlocked,
+    ClipboardBlockedByPolicy,
+    ClipboardBlockedByUnsafeData,
+    ClipboardBusyOrFailed,
+}
+
+public sealed record SelectionReadResult(
+    SelectionPayload? Payload,
+    SelectionReadOutcome Outcome);
+
+/// <summary>
 /// 选区读取选项。
 /// </summary>
 public sealed record SelectionReadOptions(

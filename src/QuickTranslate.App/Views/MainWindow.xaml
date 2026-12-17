@@ -320,14 +320,23 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- 状态 3: 空态 -->
-                            <TextBlock x:Name="EmptyStateView"
-                                       Text="翻译结果将显示在这里"
-                                       Margin="12,11"
-                                       FontFamily="{StaticResource AppFontFamily}"
-                                       FontSize="15"
-                                       Foreground="{DynamicResource TertiaryTextBrush}"
-                                       VerticalAlignment="Top" />
+                            <!-- 状态 3: 空态 / 取词提示 -->
+                            <StackPanel x:Name="EmptyStateContainer"
+                                        Margin="12,11"
+                                        VerticalAlignment="Top">
+                                <TextBlock x:Name="SelectionNoticeText"
+                                           TextWrapping="Wrap"
+                                           FontFamily="{StaticResource AppFontFamily}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           Margin="0,0,0,6"
+                                           Visibility="Collapsed" />
+                                <TextBlock x:Name="EmptyStateView"
+                                           Text="翻译结果将显示在这里"
+                                           FontFamily="{StaticResource AppFontFamily}"
+                                           FontSize="15"
+                                           Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </StackPanel>
 
                             <!-- 状态 4: 译文结果 -->
                             <TextBox x:Name="ResultTextBox"
